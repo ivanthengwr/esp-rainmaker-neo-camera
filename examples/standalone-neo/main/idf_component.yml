@@ -1,0 +1,102 @@
+## RainMaker Neo camera example. Neo SDK + example helpers come from the sibling
+## esp-rainmaker-neo-firmware checkout (RMNG_FW_PATH); WebRTC/media/P4 networking
+## from the KVS SDK port (KVS_SDK_PATH). Both default to the workspace siblings.
+dependencies:
+  idf:
+    version: ">=6.0"
+
+  # RainMaker Neo SDK
+  esp_rmaker_neo:
+    path: ${RMNG_FW_PATH}/components/esp_rmaker_neo
+  esp_rmaker_neo_ota:
+    path: ${RMNG_FW_PATH}/components/esp_rmaker_neo_ota
+
+  # Neo example helpers (provisioning bring-up, event logging, boot button)
+  app_event_loop:
+    path: ${RMNG_FW_PATH}/examples/common/app_event_loop
+  app_network:
+    path: ${RMNG_FW_PATH}/examples/common/app_network
+  app_button:
+    path: ${RMNG_FW_PATH}/examples/common/app_button
+
+  espressif/button:
+    version: "^4.1.4"
+  # Rotary encoder on the P4X-EYE (app_input.c). The BSP needs it too, but the
+  # override_path BSP's own manifest is not solved into dependencies.lock.
+  espressif/knob:
+    version: "^1.0.0"
+  espressif/json_parser:
+    version: "^2.0.0"
+  # Chat transport for the vision agent (agent_client.c).
+  espressif/esp_websocket_client:
+    version: "^1.2"
+  espressif/json_generator: ^2.1.0
+  espressif/esp_image_effects: ^1.0.1
+  # On-device hand gesture detection (gesture_detect.cpp): ESP-DL hand detector
+  # (ESPDet-Pico 224x224) + HaGRID gesture classifier (MobileNetV2-0.5, 128x128).
+  # Models live in the hand_det / hand_gesture_cls flash partitions.
+  espressif/hand_detect: "~0.2.1"
+  espressif/hand_gesture_recognition: "~0.2.1"
+  # Face detection (MSR + MNP two-stage, ~15 ms on the P4), the default
+  # detection kind; model in the human_face_det flash partition.
+  espressif/human_face_detect: "~0.5.2"
+  # Pinned: the three model components only ask for a range, and
+  # dependencies.lock is gitignored, so any re-solve silently moved the
+  # detector to the newest ESP-DL (3.3.15). 3.3.14 is the
+  # version the face/gesture work was verified on; move it deliberately.
+  espressif/esp-dl: "3.3.14"
+
+  # BSP selector — picks the right BSP based on Kconfig. display_preview.c
+  # includes <bsp/esp-bsp.h>; listing the component here puts it in main's
+  # REQUIRES automatically so the header resolves.
+  espressif/bsp_selector:
+    version: "^1.0.0"
+
+  # Components from the KVS SDK port
+  esp_webrtc_utils:
+    path: ${KVS_SDK_PATH}/components/esp_webrtc_utils
+    version: "*"
+  app_webrtc:
+    path: ${KVS_SDK_PATH}/components/app_webrtc
+    version: "*"
+  kvs_webrtc:
+    path: ${KVS_SDK_PATH}/components/kvs_webrtc
+    version: "*"
+  media_stream:
+    path: ${KVS_SDK_PATH}/components/media_stream
+    version: "*"
+  espressif/esp_hosted:
+    version: "3.1.0"
+    rules:
+      - if: "target in [esp32p4]"
+  # esp_video ~2.0 pins esp_h264 to 1.0.4, whose P4 hardware rate control codes
+  # every keyframe at the QP floor (48 KB keyframes at 720p / 1 Mbps in daylight,
+  # 500 ms viewer jitter buffer). The KVS SDK carries a local esp_h264 1.4.1; see
+  # ${KVS_SDK_PATH}/components/esp_h264/README-LOCAL.md.
+  espressif/esp_h264:
+    override_path: ${KVS_SDK_PATH}/components/esp_h264
+    version: "*"
+    rules:
+      - if: "target in [esp32p4]"
+  espressif/esp_wifi_remote:
+    version: ">=1.3.1"
+    rules:
+      - if: "target in [esp32p4]"
+
+  # ESP32-P4-EYE BSP with speaker subboard support
+  espressif/esp32_p4_eye:
+    version: "*"
+    override_path: ${KVS_SDK_PATH}/examples/common_components/esp32_p4_eye
+    matches:
+      - if: $CONFIG{ESP32_P4_EYE} == 1 && $CONFIG{BSP_SELECT_GLIB_SEL} == 1
+
+  slave_flasher:
+    path: ${KVS_SDK_PATH}/components/slave_flasher
+    version: "*"
+    rules:
+      - if: "target in [esp32p4]"
+
+  # Local components
+  rmaker_camera:
+    path: ../../../components/rmaker_camera
+    version: "*"

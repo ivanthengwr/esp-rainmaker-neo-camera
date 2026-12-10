@@ -1,0 +1,656 @@
+# standalone-neo: RainMaker Neo WebRTC camera on the ESP32-P4X-EYE.
+#
+# Single merged defaults file. Sections 1-3 are the classic examples/standalone
+# platform/media/KVS settings, exactly as the hardware-verified build used them
+# (sdkconfig.defaults;sdkconfig.defaults.esp32p4;sdkconfig.defaults.p4x_eye.esp32p4),
+# with the ESP RainMaker Classic keys removed. Section 4 adds the ESP RainMaker Neo
+# and hosted-BLE-provisioning settings.
+#
+# Build: idf.py set-target esp32p4 build
+
+# ==== 1. classic base (sdkconfig.defaults) ====
+# Streaming only defaults to P4
+CONFIG_IDF_TARGET="esp32p4"
+CONFIG_IDF_TARGET_ESP32P4=y
+
+# Enable local control for local WebRTC signaling
+
+#
+# Serial flasher config
+#
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+
+#
+# Partition Table
+#
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0xC000
+
+#
+# Compiler options
+#
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+#
+# ESP-TLS
+#
+CONFIG_ESP_TLS_USING_MBEDTLS=y
+
+#
+# SPI RAM config
+#
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_BOOT_INIT=y
+CONFIG_SPIRAM_RODATA=y
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
+# 96 KB, not 32: with a live stream, detection and the agent's TLS sockets the
+# internal heap sat at ~30 KB and a second local-control session or an agent
+# reconnect drove it to zero - hardware AES then failed to allocate its DMA
+# descriptors, the agent socket broke and alerts came back ESP_ERR_TIMEOUT.
+# Small mallocs spill to PSRAM once internal free drops under this reserve.
+# This number is NOT a lever. The pool is registered without the DEFAULT
+# cap, but INTERNAL|8BIT requests (every xTaskCreate stack, FreeRTOS objects, DMA
+# descriptors) fall into it once the ordinary internal heap is full, and that heap is
+# always full. `heap` (heap_caps_print_heap_info) at 192 KB: pool 4.9 KB free of 192,
+# min 0; main internal region 4 bytes free. The firmware uses ~420 of ~450 KB internal
+# whatever the split; 96/128/192 KB all left 21-33 KB free while streaming and ran dry
+# (AES DMA descriptors, SD DMA buffers, SRTP packets with them) with two sessions live
+# plus a face-alert TLS upload. Headroom has to come from moving internal consumers out
+# (the deliberately internal task stacks in main/ are there for NVS/flash writes).
+# On IDF 6.1: 0 here, and the 192 KB pool is created by app_main.c
+# (reserve_internal_dma_pool) instead. IDF 6.1 registers its own pool WITH the DEFAULT
+# cap, so plain malloc()s up to ALWAYSINTERNAL drained it to 7 bytes and the hosted
+# link could not allocate packet buffers (no ICE, TCP aborts). The app-made pool has
+# the pre-6.1 caps described above, so the numbers in this comment still apply.
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=0
+# Audit: ~109 KB of internal RAM is blocks under 2 KB that sit there because
+# malloc() prefers internal RAM up to CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (2000, the IDF
+# default for this project). 512 was tried: it freed ~20 KB and ended the AES/SD DMA
+# failures, but the hosted link's packet copies (1.2-1.6 KB) then lived in PSRAM and a
+# frame's send went from 8-10 ms to 19 ms on the LAN; the ladder sat a rung lower.
+# Kept at 2000. Headroom comes from the trimmed task stacks instead (main/*.c).
+# On IDF 6.1 + esp_hosted 3.1: 0 (set above; the later "ESP PSRAM" block must
+# agree, the last assignment wins). At 2000, and at 256, DMA-capable internal RAM sat
+# at zero during a stream and the first two-way call hung the screen: IDF 6.1's SPI
+# master allocates an internal bounce buffer for an LCD flush whose buffer is not
+# cache-line aligned ("Failed to allocate priv TX buffer"), the flush never completed
+# and the LVGL task stayed stuck holding its lock. At 0 the main internal heap keeps
+# ~80 KB free idle and ~34 KB with a 2 Mbps stream, which holds 24-25 fps with 7-14 ms
+# frame sends. The 19 ms cost measured above does not apply any more: the hosted link's
+# buffers are placed by main/hosted_mem.c, not by this threshold.
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+CONFIG_FATFS_API_ENCODING_ANSI_OEM=y
+CONFIG_FATFS_FS_LOCK=10
+
+CONFIG_FATFS_ALLOC_PREFER_EXTRAM=y
+
+#
+# SNTP
+#
+CONFIG_LWIP_SNTP_MAX_SERVERS=3
+
+#
+# LWIP
+#
+CONFIG_LWIP_DHCP_MAX_NTP_SERVERS=1
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=32768
+CONFIG_LWIP_TCP_WND_DEFAULT=16384
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+
+#
+# mbedTLS
+#
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_MBEDTLS_SSL_PROTO_DTLS=y
+CONFIG_MBEDTLS_SSL_ALPN=y
+
+# mbedtls dynamic buffer for memory optimization
+CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN=y
+
+CONFIG_MBEDTLS_SSL_VARIABLE_BUFFER_LENGTH=n
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_PEER_CERT=y
+
+#
+# ESP Ringbuf
+#
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y
+
+#
+# FreeRTOS
+#
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_FREERTOS_PLACE_SNAPSHOT_FUNS_INTO_FLASH=y
+CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=y
+
+#
+# ESP System Settings
+#
+CONFIG_ESP_SYSTEM_ALLOW_RTC_FAST_MEM_AS_HEAP=y
+
+#
+# PThreads
+#
+CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=8000
+CONFIG_PTHREAD_STACK_MIN=4096
+
+
+CONFIG_ESP_IPC_TASK_STACK_SIZE=1024
+CONFIG_ESP_TIMER_TASK_STACK_SIZE=3584
+
+CONFIG_FREERTOS_SUPPORT_STATIC_ALLOCATION=y
+
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
+
+CONFIG_FREERTOS_HZ=1000
+
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=32768
+CONFIG_LWIP_TCP_WND_DEFAULT=16384
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=64
+CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=64
+
+# For BLE Provisioning using NimBLE stack (Not applicable for ESP32-S2)
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+
+#
+# KVS WebRTC options
+#
+CONFIG_PREFER_DYNAMIC_ALLOCS=y
+CONFIG_USE_ESP_WEBSOCKET_CLIENT=y
+
+#
+# Websockets
+#
+CONFIG_WS_BUFFER_SIZE=2048
+CONFIG_WS_DYNAMIC_BUFFER=y
+
+# Since we use esp_video, which needs latest I2C driver
+CONFIG_CODEC_I2C_BACKWARD_COMPATIBLE=n
+
+#
+# MDNS Memory Configuration
+#
+CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y
+CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y
+
+#
+# esp-video and isp config
+#
+CONFIG_ESP_VIDEO_ENABLE_ISP_VIDEO_DEVICE=y
+CONFIG_ESP_VIDEO_ENABLE_ISP_PIPELINE_CONTROLLER=y
+CONFIG_ISP_PIPELINE_CONTROLLER_TASK_STACK_USE_PSRAM=y
+
+#
+#
+
+# ==== 2. classic esp32p4 (sdkconfig.defaults.esp32p4) ====
+
+CONFIG_IDF_EXPERIMENTAL_FEATURES=y
+
+# Enable BT via VHCI
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART=n
+CONFIG_ESP_ENABLE_BT=y
+#
+# ESP-Hosted BT: the controller is on the C6 and esp_hosted carries HCI. The app
+# binds NimBLE with esp_hosted_bt_host_stack_setup() (esp_hosted 3.x).
+#
+CONFIG_ESP_HOSTED_HOST_FEAT_BT=y
+
+#
+# Serial flasher config
+#
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+#
+# ESP System Settings
+#
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=360
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_360=y
+
+#
+# ESP NETIF Adapter
+#
+CONFIG_ESP_NETIF_IP_LOST_TIMER_INTERVAL=120
+CONFIG_ESP_NETIF_TCPIP_LWIP=y
+# CONFIG_ESP_NETIF_LOOPBACK is not set
+CONFIG_ESP_NETIF_USES_TCPIP_WITH_BSD_API=y
+
+#
+# ESP PSRAM
+#
+CONFIG_SPIRAM_MODE_HEX=y
+CONFIG_SPIRAM_SPEED_200M=y
+CONFIG_SPIRAM_SPEED=200
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
+
+#
+# Cache config
+#
+CONFIG_CACHE_L2_CACHE_128KB=y
+CONFIG_CACHE_L2_CACHE_SIZE=0x20000
+CONFIG_CACHE_L2_CACHE_LINE_64B=y
+CONFIG_CACHE_L2_CACHE_LINE_SIZE=64
+CONFIG_CACHE_L1_CACHE_LINE_SIZE=64
+
+#
+# Wi-Fi (the radio is on the C6; these are the settings the host hands it at Wi-Fi init)
+#
+# The CONFIG_ESP_WIFI_* lines that once stood here never applied. The P4 has no
+# native Wi-Fi, the options are named CONFIG_WIFI_RMT_* on a hosted build, so the C6 ran
+# on the defaults: 16 static TX buffers. A 20 KB key frame is 17 packets; whenever the
+# channel made the C6 wait more than a few ms, the tail of the key frame was discarded
+# on the C6 (`H2S fail` on its packet-stats line) and came back as NACKs. 32 buffers hold
+# a whole key frame. Dynamic TX buffers cannot be selected here: Kconfig ties the buffer
+# type to this chip's PSRAM, although the buffers live on the C6. The TX aggregation
+# window (32, was 6) and the 64 ms wait for a free buffer are set in the C6 image itself:
+# see target-firmware/sdkconfig.defaults.c6_overlay. RX is left on the defaults.
+CONFIG_WIFI_RMT_STATIC_TX_BUFFER_NUM=32
+
+#
+# SDIO
+#
+#CONFIG_ESP_HOSTED_HOST_SDIO_RX_MAX_SIZE=y
+#CONFIG_ESP_HOSTED_HOST_SDIO_RX_STREAMING_MODE=y
+CONFIG_ESP_HOSTED_HOST_SDIO_CLK_KHZ=40000
+CONFIG_ESP_HOSTED_HOST_DEBUG_STATS=y
+
+# esp_hosted board select: the P4-EYE SDIO pin map (CMD 27, CLK 28, D0-D3 29-32)
+# and the C6 reset on GPIO 9. Without it esp_hosted uses the default P4 map
+# (reset GPIO 54), the C6 never resets and SDIO card init times out.
+CONFIG_ESP32P4_EYE_C6_BOARD=y
+# app_main() flashes the C6 (slave_flasher) and then calls esp_hosted_init().
+# The auto-init constructor would start SDIO enumeration while the C6 is still
+# in ROM download mode, and bring-up would time out.
+CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN=n
+
+# Disable Throttling
+CONFIG_ESP_HOSTED_HOST_TO_ESP_WIFI_DATA_THROTTLE=y
+CONFIG_ESP_HOSTED_PRIV_WIFI_TX_SDIO_HIGH_THRESHOLD=0
+CONFIG_ESP_HOSTED_TO_WIFI_DATA_THROTTLE_HIGH_THRESHOLD=0
+CONFIG_ESP_HOSTED_TO_WIFI_DATA_THROTTLE_LOW_THRESHOLD=0
+
+CONFIG_SLAVE_LWIP_ENABLED=y
+CONFIG_HOST_USES_STATIC_NETIF=n
+CONFIG_LWIP_L2_TO_L3_COPY=n
+#CONFIG_LWIP_TCP_LOCAL_PORT_RANGE_START=49152
+#CONFIG_LWIP_TCP_LOCAL_PORT_RANGE_END=61439
+#CONFIG_LWIP_UDP_LOCAL_PORT_RANGE_START=49152
+#CONFIG_LWIP_UDP_LOCAL_PORT_RANGE_END=61439
+
+#
+# Use Hosted lib
+#
+CONFIG_ESP_WIFI_REMOTE_LIBRARY_HOSTED=y
+CONFIG_ESP_HOSTED_DFLT_TASK_FROM_SPIRAM=y
+CONFIG_H2S_WIFI_FLOW_CTRL=n
+CONFIG_SDIO_DISABLE_GPIO_BASED_SLAVE_RESET=n
+
+# For V1.0B board
+# CONFIG_BSP_BOARD_TYPE_SAMPLE_V10B=y
+# CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D0=49
+# CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D1=50
+
+# BSP selection
+CONFIG_ESP32_P4_EYE=y
+
+# LVGL: relax refresh rate — canvas updates at ~6fps, no need for 33fps polling
+CONFIG_LV_DEF_REFR_PERIOD=16
+CONFIG_BSP_DISPLAY_LVGL_MAX_SLEEP=100
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+
+# Video player (receive path, decode + render on the LCD).
+# CONFIG_MEDIA_STREAM_ENABLE_VIDEO_PLAYER defaults to y on P4/S3.
+# Pin the render canvas at 240x240 to match the P4-EYE LCD (saves readers
+# from tracing the runtime min(display, max_cfg) logic).
+CONFIG_MEDIA_STREAM_PLAYER_MAX_WIDTH=240
+CONFIG_MEDIA_STREAM_PLAYER_MAX_HEIGHT=240
+
+# For V1.2 Board
+CONFIG_BSP_BOARD_TYPE_SAMPLE_V12=y
+CONFIG_BSP_AUDIO_SPEAKER_SUBBOARD=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED=y
+
+CONFIG_CAMERA_SC2336=y
+CONFIG_CAMERA_SC2336_AUTO_DETECT=y
+CONFIG_CAMERA_SC2336_AUTO_DETECT_MIPI_INTERFACE_SENSOR=y
+CONFIG_CAMERA_SC2336_MIPI_RAW8_1920x1080_30FPS=y
+
+CONFIG_CAMERA_OV2710=y
+CONFIG_CAMERA_OV2710_AUTO_DETECT_MIPI_INTERFACE_SENSOR=y
+CONFIG_CAMERA_OV2710_MIPI_RAW10_1920X1080_25FPS=y
+
+CONFIG_CAMERA_OV5647=y
+CONFIG_CAMERA_OV5647_AUTO_DETECT=y
+CONFIG_CAMERA_OV5647_MIPI_RAW10_1920x1080_30FPS=y
+CONFIG_CAMERA_OV5647_AUTO_DETECT_MIPI_INTERFACE_SENSOR=y
+
+# esp_hosted transport DMA buffers from PSRAM (avoids internal-DMA pool exhaustion on P4;
+# 2.x called this ESP_HOSTED_MEMPOOL_PREFER_SPIRAM)
+CONFIG_EH_HOST_PORT_DMA_PREFER_SPIRAM=y
+# SDIO frames (TX copy + every received frame) from one pool reserved at start, as on
+# esp_hosted 2.x (ESP_HOSTED_USE_MEMPOOL). 3.x defaults to a heap allocation per frame
+# from internal DMA RAM, which is exhausted once a session starts: frames were dropped
+# both ways and no session connected. main/hosted_mem.c puts the pool in
+# PSRAM, where PREFER_SPIRAM alone does not (the pool uses the unaligned allocator).
+CONFIG_ESP_HOSTED_HOST_SDIO_USE_MEMPOOL=y
+
+# Make BSP errors non-fatal — without this, bsp_display_indev_init() aborts the
+# whole app via ESP_ERROR_CHECK when bsp_touch_new() fails (e.g. EV Function
+# Board SKUs that ship display but no touch controller). With BSP_ERROR_CHECK=n
+# the BSP returns the error and display_preview.c handles it gracefully.
+CONFIG_BSP_ERROR_CHECK=n
+
+# ==== 3. classic p4x_eye (sdkconfig.defaults.p4x_eye.esp32p4) ====
+#
+# ESP32-P4-EYE on NEWER P4 silicon (P4X, chip rev > v3). Board config for
+# the RainMaker standalone camera example — identical to
+# sdkconfig.defaults.p4_eye.esp32p4 except the chip-revision flag.
+#
+# Build with:
+#   idf.py -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.esp32p4;sdkconfig.defaults.p4x_eye.esp32p4' set-target esp32p4 build
+#
+
+#
+# Board variant selection
+# - BSP_SELECT_ESP32_P4_EYE pulls the espressif/esp32_p4_eye BSP.
+# - ESP32P4_EYE_C6_BOARD (esp_hosted) auto-configures the P4-EYE SDIO pin
+#   set for the on-board C6 co-processor. With this set, the legacy
+#   CONFIG_ESP_HOSTED_SDIO_PIN_D0/D1 overrides are unnecessary.
+# - V1.2 hardware revision (BSP_BOARD_TYPE_SAMPLE_V12) + the audio speaker
+#   subboard flag enable the ES8311 speaker path.
+#
+CONFIG_BSP_SELECT_ESP32_P4_EYE=y
+CONFIG_ESP32P4_EYE_C6_BOARD=y
+CONFIG_BSP_BOARD_TYPE_SAMPLE_V12=y
+CONFIG_BSP_AUDIO_SPEAKER_SUBBOARD=y
+
+#
+# Flash - P4-EYE v1.2 ships with 16 MB flash; needed to fit the app
+# binary alongside the C6 slave firmware.
+#
+# CONFIG_ESPTOOLPY_FLASHSIZE_8MB is not set
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+
+#
+# Chip revision: the P4X-EYE has rev >= v3.1 silicon, so this stays unset (the CPU
+# then runs at 400 MHz; 360 MHz is only offered on pre-v3 silicon). An ESP32-P4-EYE
+# engineering board (v1.2 PCB, rev v1.3) needs CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y.
+# The bootloader refuses the wrong revision ("requires chip revision in range ...").
+#
+# CONFIG_ESP32P4_SELECTS_REV_LESS_V3 is not set
+
+#
+# Camera sensor: OV2710 on MIPI-CSI, 1080p @ 25fps.
+#
+CONFIG_CAMERA_OV2710=y
+CONFIG_CAMERA_OV2710_AUTO_DETECT_MIPI_INTERFACE_SENSOR=y
+CONFIG_CAMERA_OV2710_MIPI_RAW10_1920X1080_25FPS=y
+
+#
+# Console on native USB Serial/JTAG (P4 USB-C port directly).
+#
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+#
+# Video player (receive path) - canvas pinned to the 240x240 P4-EYE LCD.
+#
+CONFIG_MEDIA_STREAM_PLAYER_MAX_WIDTH=240
+CONFIG_MEDIA_STREAM_PLAYER_MAX_HEIGHT=240
+
+#
+# LVGL: relax refresh rate - canvas updates at ~6fps, no need for 33fps polling.
+# LVGL 9 keeps RGB565 native little-endian. The P4-EYE ST7789 SPI panel is
+# big-endian; esp_lvgl_port swaps the bytes at flush (the BSP's swap_bytes,
+# BSP_LCD_BIGENDIAN), so the canvases and display_preview.c copy as is.
+#
+CONFIG_LV_DEF_REFR_PERIOD=16
+CONFIG_BSP_DISPLAY_LVGL_MAX_SLEEP=100
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+
+#
+# Slave flasher - host-side OTA path for the C6 over UART. P4-EYE ships
+# with the C6 on the same PCB, so the P4 image carries the C6 binaries in
+# the slave SPIFFS partition and flashes them on boot. The slave UART/GPIO
+# pins below match the P4-EYE PCB wiring (different from the BSP defaults
+# that target the EV Function board). Slave partition addresses match the
+# network_adapter C6 firmware that the standalone example pairs with —
+# minimal no-OTA layout: partition table at 0x8000, app at 0x10000.
+#
+CONFIG_SLAVE_FLASHER_ENABLE=y
+# Offsets of the C6 image in target-firmware/ (KVS network_adapter, partitions.esp32c6.csv):
+# partition table 0xC000, otadata 0x11000, ota_0 0x20000. slave_flasher's otadata
+# default (0xD000) is the NVS partition in that layout, so set it explicitly.
+CONFIG_SLAVE_PARTITION_TABLE_ADDRESS=0xC000
+CONFIG_SLAVE_APPLICATION_ADDRESS=0x20000
+CONFIG_SLAVE_OTADATA_ADDRESS=0x11000
+CONFIG_SLAVE_UART_RX_PIN=36
+CONFIG_SLAVE_UART_TX_PIN=35
+CONFIG_SLAVE_GPIO0_TRIGGER_PIN=33
+
+
+# ==== 4. ESP RainMaker Neo ====
+
+# BLE provisioning via hosted NimBLE (VHCI to the C6). The Neo light baseline
+# trims NimBLE to peripheral-only; with the controller on the C6 that times out on
+# the first HCI Reset, so the IDF role defaults are kept (as in section 2).
+CONFIG_BT_NIMBLE_LOG_LEVEL_INFO=y
+CONFIG_APP_NETWORK_PROV_TRANSPORT_BLE=y
+CONFIG_APP_NETWORK_PROV_COMPACT_QR=y
+
+# Node credentials come from assisted claiming: the RainMaker Home app relays the claim
+# over the BLE provisioning session and the node stores what it gets in fctry. The claim
+# asks for the capabilities the camera needs: `kvs` (WebRTC signaling channel and video
+# role) and `s3` (file storage under node-data/<node_id>/). For a deployment that
+# pre-flashes credentials instead, set ESP_RMAKER_NEO_ASSISTED_CLAIM=n and see the README.
+CONFIG_ESP_RMAKER_NEO_CLAIM_VIDEOSTREAM_SUPPORT=y
+CONFIG_ESP_RMAKER_NEO_CLAIM_FILE_SUPPORT=y
+# espressif/rmaker_app_network (under Neo's app_network) defaults its factory options to
+# RainMaker classic symbols that Neo does not define; without these it gets the literal
+# "ESP_RMAKER_FACTORY_PARTITION_NAME" and cannot open fctry (see Neo examples/common/app_network/README.md).
+CONFIG_ESP_RMAKER_NEO_FACTORY_PARTITION_NAME="fctry"
+CONFIG_ESP_RMAKER_NEO_FACTORY_NAMESPACE="rmaker_creds"
+CONFIG_APP_NETWORK_FACTORY_NVS_PARTITION_NAME="fctry"
+CONFIG_APP_NETWORK_PROV_DATA_NAMESPACE="rmaker_creds"
+
+# P4X-EYE BOOT button is GPIO35 (active low). app_button registers hold-to-reset:
+# 5 s = network reset (re-provision), 10 s = factory reset. GPIO3 is the rotary
+# encoder push, used here as push-to-talk (CONFIG_EXAMPLE_PTT_BUTTON_GPIO).
+CONFIG_APP_BUTTON_GPIO_NUM=35
+
+# Misc from the Neo light baseline
+CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH=3072
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
+CONFIG_LOG_VERSION_2=y
+CONFIG_MBEDTLS_ERROR_STRINGS=n
+# The KVS SDK calls mbedtls_strerror() (DTLS/TLS logging). Without the strings,
+# ESP-IDF 6 needs the dummy explicitly; IDF 5.x added it implicitly.
+CONFIG_MBEDTLS_ERROR_STRERROR_DUMMY=y
+CONFIG_MBEDTLS_SELF_TEST=n
+
+# ==== 5. Sensor mode (menuconfig-only in the classic build, never in its defaults) ====
+# camera_stream.c captures 1280x720@15. The OV2710 must offer that mode and boot into
+# it, or esp_video keeps the 1080p default and the 720p-configured encoder is fed 1080p
+# frames -> garbled picture at the viewer. Classic sdkconfig had 720p as the default.
+CONFIG_CAMERA_OV2710_MIPI_RAW10_1280X720_25FPS=y
+CONFIG_CAMERA_OV2710_MIPI_DEFAULT_FMT_RAW10_1280X720_25FPS=y
+CONFIG_BSP_SPIFFS_MAX_FILES=5
+
+# On-device UI (app_ui.c): type scale for the 240x240 screen, and lv_snapshot
+# for the `ui-dump` console command (JPEG screenshot over serial).
+CONFIG_LV_FONT_MONTSERRAT_12=y
+CONFIG_LV_FONT_MONTSERRAT_16=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_24=y
+CONFIG_LV_USE_SNAPSHOT=y
+
+# The provisioning QR is rendered with espressif/qrcode (already linked by
+# rmaker_app_network); LVGL's own lv_qrcode bundles a second copy of qrcodegen
+# and clashes at link time, so LV_USE_QRCODE stays off.
+
+# Vision agent (agent_client.c): no agent id or token is built in. Set them per device
+# from the console or tools/agent_token_set.py; see docs/agent-setup.md.
+
+# Abbreviated TLS handshakes when the agent gateway or object storage drops an
+# idle connection. Saves over a second per snapshot upload.
+CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS=y
+
+CONFIG_LWIP_TCP_SACK_OUT=y
+CONFIG_LWIP_TCP_RTO_TIME=750
+# 96 entries, not 40: a key frame is 13-15 RTP packets sent back to back with
+# the audio in between; at 40 the queue filled on a busy 2.4 GHz channel and
+# lwIP returned ENOMEM to the sender.
+CONFIG_ESP_HOSTED_HOST_SDIO_TX_Q_SIZE=96
+
+CONFIG_ESP_HOSTED_HOST_SDIO_RX_Q_SIZE=40
+
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+
+
+
+# Capture pipeline (video_pump hands camera frames to every sink; h264-enc feeds the
+# HW encoder): ~4% CPU together but on the frame clock, so strictly above the inbound
+# decoder (6) and the outbound sender / packet receiver (5). At 4, a decoder at 5
+# starved it during two-way video and the outbound stream fell to 0-2 fps.
+CONFIG_VIDEO_ENCODER_TASK_PRIORITY=7
+
+# Mic encoder (core 0): above LVGL (5), equal to the audio sender (6). With the phone
+# feed on screen core 0 runs out of time, and at 4 the encoder was the task that lost:
+# 178-224 of 250 frames per 5 s encoded, ~13% of the mic audio dropped.
+# The LCD can show a frame late or skip one; the mic stream cannot.
+CONFIG_AUDIO_ENCODER_TASK_PRIORITY=6
+
+# Inbound (phone camera) decoder: above the outbound sender and the packet receiver
+# (5) on core 1, so each decode runs to completion. Measured on the same
+# ~1 KB 192x256 frames: 17-20 ms per frame run alone; 70-270 ms at 4 (starved); and
+# 120-190 ms at 5, time-sliced every 1 ms with those two (cache thrash on the PSRAM
+# reference frames). Below the capture pipeline (7) so it cannot stall the camera.
+CONFIG_MEDIA_STREAM_PLAYER_TASK_PRIORITY=6
+
+# Software SHA: the HW SHA "fault injection" check aborted the camera
+# (all-zero digest) during a DTLS + TLS handshake overlap.
+CONFIG_MBEDTLS_HARDWARE_SHA=n
+
+# 16 sockets ran out with MQTT + KVS signaling + agent HTTPS + local control +
+# the recordings file server + a session's ICE/TURN sockets (webrtc_run then
+# spun on socket() failures until the task watchdog fired).
+CONFIG_LWIP_MAX_SOCKETS=32
+
+# Camera buffer loan budget for the raw-frame bus (media_stream on app-frameworks
+# main). Loanable buffers = COUNT - RESERVE. The H.264 encoder sink claims 2, the
+# LCD preview sink 1, the recording storyboard sink 1, the gesture detector sink 1
+# and a snapshot in flight 1, so the budget must be 6: with the default 4/2 the
+# encoder failed to register and the camera never started; with 6 the storyboard
+# sink left photos with no buffer. Each buffer is 1.4 MB of PSRAM at 720p.
+CONFIG_MEDIA_STREAM_CAM_BUFFER_COUNT=8
+CONFIG_MEDIA_STREAM_CAM_BUFFER_RESERVE=2
+
+# The S3 files bucket, the role aliases and the credentials endpoint are read from the
+# deployment at run time (server config); nothing deployment-specific is set here.
+
+# LVGL object pool. The screens are all built at boot and take 44 KB of it; LVGL 9 also
+# allocates every draw task of a refresh from the same pool and does not check the result,
+# so a full pool is a store fault in lv_draw_add_task(), not a missing label. At 64 KB the
+# 13 KB left ran out during a two-way session (core dump: taskLVGL, write to
+# 0x8). The pool is allocated from PSRAM (see CMakeLists.txt), so 256 KB costs no internal
+# RAM; `ui-status` on the console prints what is used and the peak.
+CONFIG_LV_MEM_SIZE=262144
+# Draw buffers on a cache line (64 B; LVGL's default is 4). IDF 6.1's SPI master copies
+# any LCD flush whose buffer is not cache-line aligned through an internal DMA bounce
+# buffer it allocates per transfer; aligned buffers are sent in place.
+CONFIG_LV_DRAW_BUF_ALIGN=64
+
+# Stream settings: the SDK defaults, kept explicit. 1024 kbps is the
+# measured budget of the C6 uplink: 1.5 Mbps and 3 Mbps both built up queueing
+# delay over a minute (RTT 10 -> 60-100 ms, lag growing with time), and a lower
+# qp_max made motion frames overrun the budget the same way. Motion still blocks
+# at 720p/1 Mbps; the fix for that is a lower live resolution, not more bitrate.
+# GOP: the SDK's 15 (IDR every 0.6 s at 25 fps). 30 and 60 were tried:
+# rarer keyframes grow to ~42 KB and the phone's jitter buffer sizes itself to the
+# largest frame (~450 ms at GOP 60 vs ~220 ms at GOP 15), which shows as lag. Keep 15.
+CONFIG_VIDEO_LINK_BASE_KBPS=2048
+CONFIG_VIDEO_ENC_QP_MIN=32
+CONFIG_VIDEO_ENC_QP_MAX=51
+CONFIG_VIDEO_ENC_GOP=15
+# Live stays at the sensor's 25 fps (a 15 fps cap was tried and rejected).
+CONFIG_VIDEO_LIVE_FPS_CAP=0
+# The bitrate ladder keeps 25 fps on every rung and moves only bitrate (2097 -> 258 kbps).
+# The SDK default floor is 12 fps: on a weak link the stream then ran at 12-16 fps for as
+# long as the link stayed weak, which shows as stutter.
+# A rung now costs picture detail instead of frames, and a lost packet is repaired by the
+# next key frame after 0.6 s instead of 1.25 s (GOP 15).
+CONFIG_VIDEO_RATE_CTRL_FPS_FLOOR=25
+# Scaled encode stays OFF on the P4 CSI path (tried 960x528): the PPA
+# cannot output the encoder's YUV420 layout (YUV420/422 are input-only, YUV444 is not
+# supported), so a smaller picture would need a software RGB->YUV conversion of every
+# frame (~40-50% of a core at 25 fps). Live and recordings stay at the 720p camera size.
+CONFIG_VIDEO_ENC_WIDTH=0
+CONFIG_VIDEO_ENC_HEIGHT=0
+
+# Core dump to the `coredump` flash partition on a panic or abort. Added
+# after the camera sat deaf for 200+ s with its work-queue worker deadlocked in a
+# session free: the work queue now aborts after 60 s stuck (esp_work_queue.c) and
+# this dump gives every task's backtrace. It went to the console at first, which
+# lost the 14:18 reboot (nothing was attached); flash keeps it across the reset.
+# Read it any time after the crash with
+#   idf.py -p <port> coredump-info
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
+CONFIG_ESP_COREDUMP_STACK_SIZE=2048
+
+# ESP-DL hand gesture models (gesture_detect.cpp): 1.5 MB together, too big for
+# the app image's rodata, so they live in their own flash partitions
+# (partitions.csv: hand_det, hand_gesture_cls) and are copied to PSRAM at load.
+CONFIG_HAND_DETECT_MODEL_IN_FLASH_PARTITION=y
+CONFIG_HAND_GESTURE_CLS_MODEL_IN_FLASH_PARTITION=y
+CONFIG_HUMAN_FACE_DETECT_MODEL_IN_FLASH_PARTITION=y
+
+# Software AES. The hardware AES path allocates DMA descriptors and alignment
+# buffers from internal RAM for every operation; with a live session the internal
+# heap sits at ~30 KB and those allocations failed intermittently:
+# SRTP encryption of outgoing frames failed (writeFrame 0x5b000002, PLI storms,
+# 18-22 fps instead of 25) and local-control AES-GCM broke the LAN handshake.
+# Software AES on a 360 MHz RISC-V core costs ~1% of a core for 1 Mbps SRTP.
+# CONFIG_MBEDTLS_HARDWARE_AES is not set
+# CONFIG_MBEDTLS_HARDWARE_GCM is not set
+
+# Console above the media tasks: at 5 it starved for a minute at a time
+# during two-way video (core 0 pegged by tasks at 5-9), so `tasks` and `heap` could
+# not be read exactly when they were needed. The console is idle otherwise.
+CONFIG_ESP_RMAKER_CONSOLE_TASK_PRIORITY=10
+
+#
+# mbedTLS features KVS WebRTC needs on ESP-IDF v6 (as in the KVS SDK examples):
+# DTLS-SRTP and keying-material export derive the SRTP keys, the peer certificate
+# is kept for the DTLS fingerprint check, and X509 create makes the DTLS cert.
+#
+CONFIG_MBEDTLS_SSL_DTLS_SRTP=y
+CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=y
+CONFIG_MBEDTLS_SSL_KEYING_MATERIAL_EXPORT=y
+CONFIG_MBEDTLS_X509_CREATE_C=y

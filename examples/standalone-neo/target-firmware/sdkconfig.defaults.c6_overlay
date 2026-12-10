@@ -1,0 +1,21 @@
+# Overlay for the C6 co-processor image staged in this directory (see README.md).
+# Layered after the KVS SDK network_adapter defaults for the P4-EYE pairing.
+
+# SDIO datapath the host negotiates, and the 5-second packet counters on the console.
+CONFIG_EH_TRANSPORT_CP_SDIO_MODE_SW_AGGR=y
+CONFIG_ESP_CACHE_MALLOC=y
+CONFIG_ESP_PKT_STATS=y
+CONFIG_ESP_PKT_STATS_INTERVAL_SEC=5
+
+# Wi-Fi transmit path. network_adapter builds on the IDF defaults, which
+# aggregate at most 6 frames per transmission; esp_hosted's own C6 builds use 32. On a
+# busy channel the number of transmit opportunities is what runs out, so a larger
+# aggregate moves more video per opportunity.
+CONFIG_ESP_WIFI_AMPDU_TX_ENABLED=y
+CONFIG_ESP_WIFI_TX_BA_WIN=32
+CONFIG_ESP_WIFI_IRAM_OPT=y
+CONFIG_ESP_WIFI_RX_IRAM_OPT=y
+# Wait up to 64 ms (default 16) for a free Wi-Fi TX buffer before discarding a frame.
+# Waiting stalls the SDIO receive task, which the host sees as a slow send and answers
+# by lowering the video bitrate; a discarded frame costs the viewer a NACK round trip.
+CONFIG_ESP_HOSTED_CP_WIFI_TX_RETRY_LIMIT=64

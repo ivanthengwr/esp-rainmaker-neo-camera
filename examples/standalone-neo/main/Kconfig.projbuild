@@ -1,0 +1,105 @@
+menu "RainMaker Neo Camera Example"
+
+    # Physical controls are fixed by the P4X-EYE board (app_input.c):
+    # encoder push = shutter, button 1 = back, button 2 = hold-to-talk,
+    # button 3 = spare, knob = navigate. The BOOT button (hold-to-reset)
+    # is configured through CONFIG_APP_BUTTON_GPIO_NUM.
+
+    config RMAKER_AGENT_HOST
+        string "ESP Private Agents gateway host"
+        default "api.agents.espressif.com"
+        help
+            Host name only, no scheme. Used for both the REST calls and the
+            chat WebSocket.
+
+    config RMAKER_AGENT_ID
+        string "Agent id"
+        default ""
+        help
+            The agent the camera talks to, from the admin dashboard URL.
+            Leave empty to disable the Image Analyzer network path.
+
+    config RMAKER_AGENT_PROMPT
+        string "Prompt sent with each picture"
+        default "Describe what the camera is pointed at."
+        help
+            Must not be empty: the gateway answers an empty prompt with no text
+            at all. The agent's system prompt does the real work; this is the
+            per-turn instruction.
+
+    config RMAKER_AGENT_REFRESH_TOKEN
+        string "Built-in refresh token (demo images only)"
+        default ""
+        help
+            Fallback credential used when none has been stored on the device
+            with "agent-token set". Lets one image be flashed to several boards
+            without touching each console, which is what a demo needs.
+
+            Two warnings. Anyone holding the binary can read this out, so use a
+            dedicated non-admin account, never a personal login. And every board
+            flashed with the image acts as that one user and shares its daily
+            quota.
+
+            Keep the value in sdkconfig, which is gitignored. Do not put it in
+            sdkconfig.defaults, which is committed.
+
+    choice RMAKER_DETECT_KIND
+        prompt "What the camera detects on the live stream"
+        default RMAKER_DETECT_FACE
+        help
+            Face: ESP-DL MSR+MNP face detector on the full frame (~15 ms idle,
+            ~75 ms under a stream), live boxes to the phone, one alert per
+            arrival. Gesture: hand detector + HaGRID classifier on a centre
+            crop, one alert per held gesture.
+        config RMAKER_DETECT_FACE
+            bool "Faces"
+        config RMAKER_DETECT_GESTURE
+            bool "Hand gestures (thumbs up)"
+    endchoice
+
+    config RMAKER_FACE_PROMPT
+        string "Prompt sent with a face alert picture"
+        default "A person just appeared in front of this camera. In two short sentences, describe the person and the scene."
+
+    config RMAKER_DETECT_ABSENCE_S
+        int "Seconds without a detection before the next one raises an alert"
+        range 2 600
+        default 10
+        help
+            A face that stays in view raises one alert, not one per cooldown.
+
+    config RMAKER_GESTURE_TARGETS
+        string "Hand gestures that raise an alert (HaGRID class names)"
+        default "like"
+        help
+            Comma-separated classes of the ESP-DL gesture classifier: one, two,
+            three, four, five, like (thumbs up), ok, call, dislike. The default
+            `like` is a thumbs up to the camera.
+
+    config RMAKER_GESTURE_PROMPT
+        string "Prompt sent with a gesture alert picture"
+        default "Someone just gave a %s to this camera. In two short sentences, describe the person and the scene."
+        help
+            `%s` is replaced with the gesture name (e.g. "thumbs up"). The
+            agent's reply is the alert text shown on the phone.
+
+    config RMAKER_GESTURE_HAND_THR
+        int "Hand detector score threshold (percent)"
+        range 10 95
+        default 35
+        help
+            ESPDet-Pico scores a hand at 1-2 m in the 0.3-0.6 range (the
+            ESP-DL example detects at 0.25); the classifier threshold is what
+            keeps false alerts out.
+
+    config RMAKER_GESTURE_CLS_THR
+        int "Gesture classifier score threshold (percent)"
+        range 10 99
+        default 80
+
+    config RMAKER_GESTURE_COOLDOWN_S
+        int "Seconds between two gesture alerts"
+        range 3 600
+        default 20
+
+endmenu

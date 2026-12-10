@@ -1,0 +1,4 @@
+# Firmware images are binary — never sniff, diff, or line-normalize them as text.
+# (Merged flash images are 0xFF-padded before the bootloader at 0x2000, so git's
+# NUL-byte heuristic otherwise misdetects them as text and dumps 7 MB of "diff".)
+*.bin binary

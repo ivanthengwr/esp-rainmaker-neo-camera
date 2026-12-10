@@ -1,0 +1,33 @@
+## rmaker_camera: KVS WebRTC camera glue for ESP RainMaker Neo.
+## Set RMNG_FW_PATH to the esp-rainmaker-neo-firmware checkout and KVS_SDK_PATH
+## to the esp-port-for-amazon-kvs-sdk checkout (the example CMakeLists default
+## both to the workspace siblings).
+dependencies:
+  # RainMaker Neo SDK (node data model, credentials store, local control)
+  esp_rmaker_neo:
+    path: ${RMNG_FW_PATH}/components/esp_rmaker_neo
+  esp_rmaker_neo_common:
+    path: ${RMNG_FW_PATH}/components/esp_rmaker_neo_common
+
+  espressif/json_parser:
+    version: "^2.0.0"
+
+  # Common dependencies
+  esp_webrtc_utils:
+    path: ${KVS_SDK_PATH}/components/esp_webrtc_utils
+    version: "*"
+
+  app_webrtc:
+    path: ${KVS_SDK_PATH}/components/app_webrtc
+    version: "*"
+
+  kvs_signaling:
+    path: ${KVS_SDK_PATH}/components/signaling/kvs_signaling
+    version: "*"
+
+  # Split mode dependencies
+  network_coprocessor:
+    path: ${KVS_SDK_PATH}/components/network_coprocessor
+    version: "*"
+    rules:
+      - if: "target in [esp32c6, esp32c5]"

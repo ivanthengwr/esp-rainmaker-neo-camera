@@ -1,0 +1,22 @@
+menu "Camera Configuration"
+
+    config RMAKER_LOCAL_CONTROL_SIGNALING
+        bool "Enable local-control WebRTC signaling"
+        default y
+        help
+            Enable WebRTC signaling over RainMaker's local control channel,
+            in addition to the cloud KVS signaling client. With this enabled,
+            a viewer on the same LAN can negotiate a peer connection to the
+            device without round-tripping signaling traffic to AWS — useful
+            for low-latency two-way audio/video.
+
+            When enabled, the device exposes a "webrtc_signal" endpoint over
+            the local control HTTP server. Cloud signaling (KVS) keeps
+            working as before; the two paths are multiplexed so a single
+            peer-id namespace is presented to the WebRTC stack.
+
+            Disabling this option compiles out rmaker_local_signaling.c,
+            rmaker_signaling_mux.c, and rmaker_webrtc_signal.pb-c.c, and
+            falls back to cloud-only KVS signaling.
+
+endmenu

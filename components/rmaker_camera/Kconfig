@@ -1,0 +1,70 @@
+menu "RainMaker Camera (Neo)"
+
+    comment "The camera asks its deployment for the settings below (server config)."
+    comment "Set one only to override it, or for a deployment that does not serve it."
+
+    config RMAKER_CAMERA_CHANNEL_PREFIX
+        string "KVS signaling channel name prefix"
+        default "rmng-v1-"
+        help
+            The cloud creates one signaling channel per camera node at
+            registration, named <prefix><node id>. RainMaker Neo uses
+            "rmng-v1-".
+
+    config RMAKER_CAMERA_KVS_ROLE_ALIAS
+        string "IoT role alias for KVS credentials (override)"
+        default ""
+        help
+            AWS IoT role alias the node assumes through the credentials
+            provider to obtain temporary AWS keys for KVS signaling and
+            TURN. Leave empty to take it from the deployment's server config
+            (NodeVideoRoleAliases); a deployment that serves none gets the
+            standard name, rmng-node-video-role-v1.
+
+    config RMAKER_CAMERA_FILE_ROLE_ALIAS
+        string "IoT role alias for S3 file uploads (override)"
+        default ""
+        help
+            AWS IoT role alias the node assumes to upload photos and
+            recordings to the deployment's files bucket. Leave empty to take
+            it from the deployment's server config (NodeFileRoleAliases); a
+            deployment that serves none gets the standard name,
+            rmng-node-file-role-v1.
+
+    config RMAKER_CAMERA_FILES_BUCKET
+        string "S3 files bucket (override)"
+        default ""
+        help
+            Name of the deployment's files bucket. Leave empty to take it
+            from the deployment's server config (FilesBucketName). With no
+            bucket from either source, cloud copies are off.
+
+    config RMAKER_CAMERA_FILES_PREFIX
+        string "S3 key prefix for node files"
+        default "node-data"
+        help
+            Objects are written as <prefix>/<node id>/photos/<id>.jpg and
+            <prefix>/<node id>/rec/<rec id>/<file>. Must match the prefix
+            the file role's IAM policy allows; RainMaker Neo scopes a node to
+            node-data/<node id>/.
+
+    config RMAKER_CAMERA_IOT_CRED_ENDPOINT
+        string "IoT credentials provider host (override)"
+        default ""
+        help
+            Host name of the AWS IoT credentials provider
+            (<id>.credentials.iot.<region>.amazonaws.com). Leave empty to
+            take it from the deployment's server config
+            (CredentialProviderEndpoint), or failing that from a
+            'mqtt_cred_host' key in the factory NVS partition.
+
+    config RMAKER_CAMERA_AWS_REGION
+        string "AWS region (override)"
+        default ""
+        help
+            Region used for the KVS STUN/TURN endpoints and SigV4. Leave
+            empty to take it from the deployment's server config
+            (StackRegion), or failing that from the credentials provider or
+            MQTT host name.
+
+endmenu

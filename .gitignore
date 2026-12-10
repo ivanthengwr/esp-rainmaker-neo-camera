@@ -1,0 +1,47 @@
+# Build outputs. Never share a build directory or an `sdkconfig`: a built image and the
+# generated sdkconfig carry whatever was typed into menuconfig, tokens included.
+**/build/
+**/sdkconfig
+**/sdkconfig.old
+**/sdkconfig.bmgr_board.old
+*.o
+*.obj
+*.elf
+*.map
+*.pyc
+*.d
+
+# IDF component manager
+**/managed_components/
+*.lock
+
+# Co-processor (C6) images: built or downloaded, not tracked (see
+# examples/standalone-neo/target-firmware/README.md)
+examples/*/target-firmware/*.bin
+
+# Local overrides for a self-hosted deployment (see README, "Other deployments")
+sdkconfig.defaults.local*
+**/sdkconfig.defaults.local*
+
+# Credentials and keys of any kind
+*.pem
+*.key
+*.crt
+*.jks
+*.keystore
+.env
+.env.*
+
+# Editors, tools, OS
+.cache/
+.vscode/
+.idea/
+.settings
+.DS_Store
+*~
+.#*
+\#*#
+*.rej
+*.orig
+esp_idf_activate_*/
+**/logs

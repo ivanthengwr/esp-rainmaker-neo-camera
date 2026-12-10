@@ -812,6 +812,28 @@ void app_main(void)
         return;
     }
 
+    /* On the network with no identity: the camera was given Wi-Fi by an app
+     * that did not claim it (or its credentials were erased while the radio
+     * kept the Wi-Fi settings). It would sit here for ever, because a node
+     * with network credentials does not enter provisioning on its own. Clear
+     * them and start again, so the LCD shows the QR code for the app. */
+    char *claimed_id = esp_rmaker_get_node_id();
+    if (!claimed_id) {
+#if CONFIG_ESP_RMAKER_NEO_ASSISTED_CLAIM
+        ESP_LOGE(TAG, "On the network but not claimed (no node identity). Clearing the Wi-Fi credentials "
+                 "and restarting into provisioning: add the camera again from the app.");
+        if (app_network_reset_credentials() != OSAL_ERR_OK) {
+            ESP_LOGE(TAG, "Could not clear the Wi-Fi credentials; use `reset-to-factory` on the console");
+        }
+        vTaskDelay(pdMS_TO_TICKS(3000));
+        esp_restart();
+#else
+        ESP_LOGE(TAG, "No node credentials: flash this node's factory partition (fctry). "
+                 "Streaming and cloud features stay off.");
+#endif
+    }
+    free(claimed_id);
+
     /* Disable Wi-Fi modem power save for real-time streaming: WIFI_PS_MIN_MODEM
      * adds latency/jitter under sustained RTP load and drops keepalives. */
     esp_err_t ps_ret = esp_wifi_set_ps(WIFI_PS_NONE);
@@ -871,8 +893,9 @@ void app_main(void)
         .init_callback = NULL,
         .init_callback_user_data = NULL,
     };
-    if (rmaker_webrtc_camera_init(&app_webrtc_config) != ESP_OK) {
-        ESP_LOGE(TAG, "WebRTC did not start; no live view until the next boot");
+    bool webrtc_ok = (rmaker_webrtc_camera_init(&app_webrtc_config) == ESP_OK);
+    if (!webrtc_ok) {
+        ESP_LOGE(TAG, "WebRTC did not start: no live view, recording or phone commands until the next boot");
     }
     report_cloud_files();
     /* KVS SDK log level: DEBUG routes DLOGD through the blocking console from
@@ -883,7 +906,11 @@ void app_main(void)
     /* SD recording + playback: mount the card, tap the outbound media, and
      * register the rec.* data-channel server. After webrtc init so the
      * peer-connection client's locks exist. */
-    if (rec_commands_init() != ESP_OK) {
+    if (!webrtc_ok) {
+        /* The recorder taps the WebRTC media path and its command server
+         * registers with the WebRTC application: neither exists. */
+        ESP_LOGW(TAG, "Recording subsystem not started (it needs WebRTC)");
+    } else if (rec_commands_init() != ESP_OK) {
         ESP_LOGW(TAG, "Recording subsystem unavailable");
     } else {
         /* 8 KB: the photo report also redraws the LCD viewer (JPEG decode + scale). */

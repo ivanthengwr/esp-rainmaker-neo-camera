@@ -6,6 +6,7 @@
 | Build stops in `slave_flasher`: image missing or empty | `examples/standalone-neo/target-firmware/` needs `bootloader.bin`, `partition-table.bin` and `app.bin` (see its README). |
 | `bootloader.bin requires chip revision in range [v3.1 - v3.99]` | The image is for P4X silicon and the board is pre-v3. Set `CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y`, delete `sdkconfig`, rebuild. |
 | No QR code, the camera goes straight to "Connecting" | The C6 still has Wi-Fi credentials. `reset-network` on the console or hold BOOT 5 s. |
+| The camera restarts by itself right after joining Wi-Fi and shows the QR code again | It was on the network without having been claimed (log: `On the network but not claimed`), for example after its flash was erased while the radio kept the Wi-Fi settings. It clears them and waits to be added from the app. |
 | Provisioning ends but the node never appears in the app | The claim failed. Check the console for the claim result; the account must be on a deployment that offers assisted claiming, and the phone must stay near the camera until it finishes. |
 | `Deployment settings incomplete` or `Still waiting for the deployment's settings` | The cloud has not sent server config: no connection yet, or a cloud older than RainMaker Neo 0.8.1. For the latter use the Kconfig overrides ("Other deployments" in the example README). |
 | Live view never starts; `signalingFetchSync ... 0x5d000002` repeats | No valid AWS credentials for the signaling channel: the node was claimed without the `kvs` capability, or the clock is not synced yet (wait 30 s). |

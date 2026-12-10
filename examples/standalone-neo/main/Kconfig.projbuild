@@ -7,10 +7,13 @@ menu "RainMaker Neo Camera Example"
 
     config RMAKER_AGENT_HOST
         string "ESP Private Agents gateway host"
-        default "api.agents.espressif.com"
+        default "api.agents.esp-private-agents.com"
         help
             Host name only, no scheme. Used for both the REST calls and the
-            chat WebSocket.
+            chat WebSocket. The default is the gateway of Espressif's hosted
+            agents service (the older name api.agents.espressif.com reaches
+            the same service). A device can be pointed at another gateway
+            without a rebuild: `agent-token host <host>` on the console.
 
     config RMAKER_AGENT_ID
         string "Agent id"

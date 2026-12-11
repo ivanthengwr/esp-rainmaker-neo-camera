@@ -10,8 +10,9 @@ and is the Wi-Fi and Bluetooth radio; the P4 flashes it on first boot.
 - The two SDK checkouts next to this repository, as described in the top-level README
   ("Sources"). The build stops with a message if either is missing or the wrong version.
 - The C6 image in `target-firmware/`: three files, `bootloader.bin`, `partition-table.bin`
-  and `app.bin`. They are not tracked; download them from this repository's Releases page or
-  build them as [`target-firmware/README.md`](target-firmware/README.md) describes.
+  and `app.bin`. They are not tracked; unpack `c6-coprocessor-esp_hosted-<version>.zip` from
+  this repository's [Releases page](https://github.com/ivanthengwr/esp-rainmaker-neo-camera/releases/latest)
+  there, or build them as [`target-firmware/README.md`](target-firmware/README.md) describes.
 - An ESP32-P4X-EYE (silicon v3.1 or later). For a pre-v3 ESP32-P4-EYE set
   `CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y` in `sdkconfig.defaults` and delete `sdkconfig` before
   rebuilding; the bootloader refuses the wrong revision at boot.
@@ -33,8 +34,8 @@ The first boot writes the C6 image before anything else, which takes about a min
 The camera has no credentials after a flash. It gets them from the deployment while it is being
 provisioned ("assisted claiming"):
 
-1. Install the **ESP RainMaker Home** app build that has the camera screens (see the top-level
-   README for where to get it) and sign in to an ESP RainMaker Neo account.
+1. Install the app build that has the camera screens (`rm-camera-<version>.apk` on the
+   Releases page; see the top-level README), choose **ESP RainMaker Neo** and sign in.
 2. In the app, add a device. Scan the QR code the camera shows on its LCD (also printed on the
    console), and give it your Wi-Fi.
 3. During that Bluetooth session the app relays the camera's claim to the cloud. The claim asks
@@ -86,7 +87,7 @@ camera works as usual.
 ## Console
 
 The USB serial console (`esp>`) has the RainMaker Neo commands (`reset-network`,
-`factory-reset`, ...) and these:
+`reset-to-factory`, ...) and these:
 
 | Command | Purpose |
 | --- | --- |

@@ -68,6 +68,8 @@ static SemaphoreHandle_t s_turn_lock;       /* a turn excludes a recycle */
 
 static volatile state_t s_state = ST_IDLE;
 static bool s_wanted;                       /* Analyzer screen is open */
+static bool s_restart_pending;              /* new token or agent id: reopen when no shot runs */
+static bool s_no_agent_logged;              /* "no agent" said once, not at every retry */
 static char s_conv[48];
 static char *s_rx;                          /* frame reassembly */
 static int s_rx_len;
@@ -80,7 +82,7 @@ static const agent_callbacks_t *s_cb;       /* active only during a turn */
 static int64_t s_turn_start_us;
 static int64_t s_first_token_us;
 
-typedef enum { CMD_CONNECT, CMD_DISCONNECT, CMD_RECYCLE, CMD_PREFETCH } cmd_t;
+typedef enum { CMD_CONNECT, CMD_DISCONNECT, CMD_RECYCLE, CMD_PREFETCH, CMD_RESTART } cmd_t;
 
 /* An upload URL obtained ahead of the shutter press. The gateway's presigned
  * URL is not bound to the object size (verified against the live service) and
@@ -360,10 +362,17 @@ static esp_err_t open_socket(void)
     set_state(ST_CONNECTING);
 
     if (!agent_token_agent_id()[0]) {
-        ESP_LOGE(TAG, "No agent id set (console: agent-token id <agent id>)");
+        /* The retry comes back here every few seconds until the user picks
+         * an agent: say it once. */
+        if (!s_no_agent_logged) {
+            s_no_agent_logged = true;
+            ESP_LOGW(TAG, "No agent set: pick one in the app's camera settings "
+                     "(or console: agent-token id <agent id>)");
+        }
         set_state(ST_ERROR);
         return ESP_ERR_INVALID_STATE;
     }
+    s_no_agent_logged = false;
     const char *token = NULL;
     esp_err_t err = agent_token_get_access(&token);
     if (err != ESP_OK) {
@@ -449,6 +458,16 @@ static void agent_task(void *arg)
 {
     cmd_t cmd;
     while (1) {
+        /* New credentials: reopen with them, but never underneath a shot. If
+         * a turn holds the lock, try again on the next pass. */
+        if (s_restart_pending && xSemaphoreTake(s_turn_lock, 0) == pdTRUE) {
+            s_restart_pending = false;
+            if (agent_token_agent_id()[0] && agent_token_available()) {
+                s_wanted = true;
+                open_socket();
+            }
+            xSemaphoreGive(s_turn_lock);
+        }
         /* Wake on a command, or periodically to handle retry and recycling. */
         if (xQueueReceive(s_cmds, &cmd, pdMS_TO_TICKS(1000)) == pdTRUE) {
             switch (cmd) {
@@ -468,6 +487,9 @@ static void agent_task(void *arg)
                 break;
             case CMD_PREFETCH:
                 prefetch_upload_url();
+                break;
+            case CMD_RESTART:
+                s_restart_pending = true;
                 break;
             }
             continue;
@@ -546,6 +568,14 @@ esp_err_t agent_client_init(void)
 void agent_client_request_connect(void)
 {
     cmd_t c = CMD_CONNECT;
+    if (s_cmds) {
+        xQueueSend(s_cmds, &c, 0);
+    }
+}
+
+void agent_client_credentials_changed(void)
+{
+    cmd_t c = CMD_RESTART;
     if (s_cmds) {
         xQueueSend(s_cmds, &c, 0);
     }

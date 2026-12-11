@@ -264,6 +264,36 @@ esp_err_t agent_token_set_refresh(const char *refresh_token)
     return err;
 }
 
+esp_err_t agent_token_set_refresh_if_changed(const char *refresh_token, bool *changed)
+{
+    if (changed) {
+        *changed = false;
+    }
+    if (!refresh_token || !*refresh_token) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    bool same = false;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) == ESP_OK) {
+        size_t len = 0;
+        if (nvs_get_str(h, NVS_KEY_REFRESH, NULL, &len) == ESP_OK && len == strlen(refresh_token) + 1) {
+            char *stored = malloc(len);
+            same = stored && nvs_get_str(h, NVS_KEY_REFRESH, stored, &len) == ESP_OK &&
+                   strcmp(stored, refresh_token) == 0;
+            free(stored);
+        }
+        nvs_close(h);
+    }
+    if (same) {
+        return ESP_OK;
+    }
+    esp_err_t err = agent_token_set_refresh(refresh_token);
+    if (err == ESP_OK && changed) {
+        *changed = true;
+    }
+    return err;
+}
+
 esp_err_t agent_token_clear(void)
 {
     free(s_access);

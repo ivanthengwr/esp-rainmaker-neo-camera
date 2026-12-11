@@ -32,6 +32,17 @@ esp_err_t agent_token_init(void);
 /** @brief Store the refresh token and drop any cached access token. */
 esp_err_t agent_token_set_refresh(const char *refresh_token);
 
+/**
+ * @brief Store the refresh token unless the same one is already stored.
+ *
+ * The phone app sends the user's token again whenever an agent is picked;
+ * writing an unchanged token would cost a flash write and a fresh access
+ * token each time.
+ *
+ * @param[out] changed Set to true when the token was written; may be NULL.
+ */
+esp_err_t agent_token_set_refresh_if_changed(const char *refresh_token, bool *changed);
+
 /** @brief Erase the stored refresh token. */
 esp_err_t agent_token_clear(void);
 

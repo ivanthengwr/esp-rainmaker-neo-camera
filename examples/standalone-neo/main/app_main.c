@@ -62,6 +62,7 @@
 
 #include "main.h"
 #include "agent_client.h"
+#include "agent_cloud.h"
 #include "agent_token.h"
 #include "analyzer_flow.h"
 #include "gesture_detect.h"
@@ -70,6 +71,7 @@
 #include "app_input.h"
 #include "app_ui.h"
 #include "audio_out.h"
+#include "cam_sensor.h"
 #include "camera_stream.h"
 #include "display_preview.h"
 #include "media_stream.h"
@@ -141,6 +143,9 @@ static esp_rmaker_error_t camera_write_cb(const esp_rmaker_device_t *device,
                                           void *priv_data, esp_rmaker_write_ctx_t *ctx)
 {
     (void)priv_data; (void)ctx; (void)device;
+    if (agent_cloud_handle_device_write(param, val, ctx)) {
+        return ESP_RMAKER_OK;
+    }
     if (param == g_recording_param) {
         /* On success the recorder's state callback reports the param (see
          * report_recording_state); a refused write snaps the toggle back here. */
@@ -469,6 +474,12 @@ static esp_err_t initialize_rainmaker_node(void)
         PROP_FLAG_READ | PROP_FLAG_WRITE | PROP_FLAG_PERSIST);
     if (g_mic_param) {
         esp_rmaker_device_add_param(g_camera_device, g_mic_param);
+    }
+    /* Agent credentials from the phone app: the agent-auth service takes the
+     * signed-in user's token, "Agent ID" the agent picked in the camera's
+     * settings. Without them the analyzer waits for `agent-token`. */
+    if (agent_cloud_register(node, g_camera_device) != ESP_OK) {
+        ESP_LOGW(TAG, "Agent credentials can only be set on the console");
     }
 
     /* Optional services. */
@@ -897,6 +908,8 @@ void app_main(void)
     if (!webrtc_ok) {
         ESP_LOGE(TAG, "WebRTC did not start: no live view, recording or phone commands until the next boot");
     }
+    /* Watches the sensor's own white balance once frames arrive; see cam_sensor.h. */
+    cam_sensor_wb_guard_start();
     report_cloud_files();
     /* KVS SDK log level: DEBUG routes DLOGD through the blocking console from
      * the sender/ICE threads and degrades FPS - keep at WARN. */

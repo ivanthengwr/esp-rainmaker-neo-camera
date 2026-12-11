@@ -69,6 +69,13 @@ void agent_client_request_connect(void);
 /** @brief Drop the session and stop reconnecting (leaving the Analyzer screen). */
 void agent_client_request_disconnect(void);
 
+/**
+ * @brief The refresh token or the agent id was replaced: open a session with
+ *        the new ones (after a running shot, never underneath it). Does
+ *        nothing until both a token and an agent id are present.
+ */
+void agent_client_credentials_changed(void);
+
 /** @brief True when a conversation is open and a picture can be sent. */
 bool agent_client_ready(void);
 

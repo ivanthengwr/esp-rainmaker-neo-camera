@@ -77,7 +77,9 @@ file storage the feature is simply absent. Objects are written as
 ## AI agent (optional)
 
 The image analyzer and the alert descriptions call an agent on ESP Private Agents. Nothing is
-built in: you give the camera an agent id and a refresh token from your own agents account.
+built in: in the app (camera screen, **AI Vision**, **AI agent**) sign in to ESP Private Agents
+and pick one of your agents; the app hands the camera that sign-in and the agent id. The
+console can set both too.
 See [`../../docs/agent-setup.md`](../../docs/agent-setup.md). Without them the rest of the
 camera works as usual.
 
@@ -96,6 +98,7 @@ The USB serial console (`esp>`) has the RainMaker Neo commands (`reset-network`,
 | `gesture on\|off\|status` | Detection switch (more options in `help`) |
 | `volume [0-100]`, `tone [hz] [ms]` | Speaker |
 | `echo-gate [on\|off]`, `mic-gain [0-24]` | Microphone echo gate and gain (not stored) |
+| `cam-wb [firmware\|sensor]`, `cam-reg r\|w <hex addr> ...` | Image sensor: white balance state and who sets the gains; raw registers |
 | `heap`, `tasks`, `wifi-status`, `link-test`, `ui-status`, `ui-dump`, `key` | Diagnostics |
 
 ## Other deployments

@@ -14,9 +14,10 @@
 | The viewer hears themselves back | The echo gate is off (`echo-gate` on the console), or the phone is in the same room as the camera with its speaker on. |
 | Camera audio is very quiet or very loud on the phone | `mic-gain [0-24]` changes the microphone gain (12 dB by default). |
 | Talk audio from the phone arrives late | Read the `Playout:` line (every 5 s while audio is received): `backlog` is the delay ahead of the speaker and `target` follows the link. A weak link raises it to at most 200 ms. |
+| The picture has a strong yellow cast (live view, photos and recordings alike) | The OV2710's own white balance has stopped correcting; blue is left at its power-on gain. The firmware checks for this every 2 s, logs `Sensor white balance is not correcting the picture (...)` with the sensor's registers, and puts it right by itself within about 15 s. `cam-wb` on the console shows the gains and averages; `cam-wb firmware` makes the firmware set the gains until the next boot. If you see the log line, please keep it: what puts the sensor in that state is not known yet. |
 | Recording will not start | No SD card, or less than 1 GB free (`rec status`). |
 | Thumbnails load slowly away from home | They travel over the live connection one at a time; start the live view first. |
-| Analyzer: "not ready", `No refresh token stored` | See `docs/agent-setup.md`. |
+| Analyzer: "not ready", `No refresh token stored`, `No agent set` | Pick an agent in the app's camera screen (AI Vision, AI agent); see `docs/agent-setup.md`. |
 | Analyzer: authorisation failure after it used to work | The refresh token expired or the account was signed out; store a new one. |
 
 ## Reading the console

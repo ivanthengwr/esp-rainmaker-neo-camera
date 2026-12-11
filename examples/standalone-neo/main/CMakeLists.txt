@@ -1,6 +1,6 @@
-set(CAMERA_SRCS "app_main.c" "rmaker_cli.c" "camera_stream.c" "display_preview.c"
+set(CAMERA_SRCS "app_main.c" "rmaker_cli.c" "cam_sensor.c" "camera_stream.c" "display_preview.c"
                 "app_input.c" "analyzer_flow.c" "app_ui.c"
-                "agent_token.c" "agent_client.c"
+                "agent_token.c" "agent_client.c" "agent_cloud.c"
                 "rec_storage.c" "rec_recorder.c" "rec_playback.c" "rec_commands.c" "rec_http.c"
                 "photo_store.c" "cloud_upload.c"
                 "gesture_detect.cpp" "gesture_flow.c")

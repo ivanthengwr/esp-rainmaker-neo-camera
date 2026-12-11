@@ -17,8 +17,10 @@
 #include "json_parser.h"
 #include "main.h"
 #include "camera_stream.h"
+#include "cam_sensor.h"
 #include "video_capture.h"
 #include "agent_client.h"
+#include "agent_cloud.h"
 #include "agent_token.h"
 #include "analyzer_flow.h"
 #include "app_input.h"
@@ -199,6 +201,7 @@ static int agent_token_handler(int argc, char *argv[])
             return 1;
         }
         printf("Agent id %s\n", agent_token_agent_id()[0] ? "stored" : "cleared");
+        agent_cloud_report_agent_id();   /* the app's camera settings show it */
         snprintf(resp_data, sizeof(resp_data), JSON_SUCCESS("agent id updated"));
         return 0;
     }
@@ -1232,6 +1235,7 @@ int rmaker_register_cli()
         reg.func = s_wrappers[i];
         esp_console_cmd_register(&reg);
     }
+    cam_sensor_cli_register();
 
     return 0;
 }

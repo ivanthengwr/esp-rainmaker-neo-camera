@@ -68,7 +68,8 @@ including the co-processor (C6) image and the phone app.
 ## Documents
 
 - [`examples/standalone-neo/README.md`](examples/standalone-neo/README.md): build, flash, provision, use.
-- [`docs/agent-setup.md`](docs/agent-setup.md): giving the camera an agent id and token.
+- [`docs/agent-setup.md`](docs/agent-setup.md): the agent to create (its configuration is in
+  [`docs/image-analyzer-agent.json`](docs/image-analyzer-agent.json)) and giving it to the camera, from the app or the console.
 - [`docs/protocol.md`](docs/protocol.md): node parameters, data-channel commands, SD card and
   cloud storage layout, deployment settings.
 - [`docs/troubleshooting.md`](docs/troubleshooting.md).
@@ -79,8 +80,10 @@ including the co-processor (C6) image and the phone app.
 
 - A built image and the generated `sdkconfig` contain whatever was typed into menuconfig. Do
   not publish a `build/` directory or an `sdkconfig`; both are git-ignored here.
-- The agent refresh token is stored in the camera's NVS without encryption. Enable flash
-  encryption or NVS encryption on a camera that leaves your hands, and use an agents account
-  made for the device rather than a personal one.
+- The agent refresh token is stored in the camera's NVS without encryption, and it is the
+  sign-in of the account that set it (picking an agent in the app stores the one you signed
+  in to ESP Private Agents with).
+  Enable flash encryption or NVS encryption on a camera that leaves your hands; a factory
+  reset removes the token.
 - The LAN file server for recordings (port 8090) is plain HTTP, gated by the node's
   local-control proof of possession. Use it on a network you trust.
